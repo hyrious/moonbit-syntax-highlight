@@ -2,11 +2,13 @@
 ---
 # - https://www.sublimetext.com/docs/syntax.html
 # - https://docs.moonbitlang.com/en/latest/language/introduction.html
-# - https://github.com/moonbitlang/moonbit-docs/blob/main/next/_ext/lexer.py
+# - https://github.com/moonbitlang/tree-sitter-moonbit/blob/main/grammar.js
 
 file_extensions:
   - mbt
   - mbti
+  - moon.pkg
+  - moon.mod
 
 first_line_match: |-
   (?xi:
@@ -21,11 +23,10 @@ variables:
   # https://docs.moonbitlang.com/en/latest/language/introduction.html#naming-conventions
   ident_lower: '[a-z][\w_]*'
   ident_upper: '[A-Z][\w_]*'
-  ident_path: '[a-z][\w_/]*'
-  builtin_types: '(?:Eq|Compare|Hash|Show|Logger|Default|ToJson|FromJson|None|Some|ArrayView|Array|FixedArray|Int16|Int64|Int|UInt16|UInt64|UInt|BigInt|Option|Result|BytesView|Bytes?|Bool|Unit|Char|String|Float|Double|Error|Tuple|Hasher|Iter2?|IterResult|Json|Map|Set|StringBuilder|UninitializedArray)'
-  op_functions: '(?:not|land|lnot|lor|lxor|op_add|op_sub|op_div|op_mul|op_mod|op_equal|op_shl|op_shr)'
-  escaped_char: '\\(?:[nrtb\"''\\]|x\h{2}|o[0-3][0-7]{2}|u\{(?:\h_*){1,6}\})'
-  int_suffixes: '[uUlL]+'
+  ident_path: '[a-z_][\w_/]*'
+  builtin_types: '(?:Eq|Compare|Hash|Show|Debug|Logger|Default|ToJson|FromJson|Add|Sub|Mul|Div|Mod|Neg|Shl|Shr|BitAnd|BitOr|BitXOr|Scannable|BytesScannable|None|Some|ArrayView|MutArrayView|ReadOnlyArray|Array|FixedArray|UninitializedArray|Int16|Int32|Int64|Int|UInt16|UInt32|UInt64|UInt|BigInt|Complex|V128|Option|Result|BytesView|Bytes?|Buffer|Bool|Unit|Char|StringView|StringBuilder|String|Float|Double|Error|Failure|InspectError|SnapshotError|SourceLoc|ArgsLoc|Tuple|Hasher|Iter2?|Json|Repr|Map|Set|FuncRef|Ref|Lazy|Regex|BytesRegex|StringScanner|BytesScanner|Lexbuf|AsyncLexbuf|BytesLexbuf|AsyncBytesLexbuf)'
+  escaped_char: '\\(?:[nrtbf\"''\\]|x\h{1,2}|x\{\h+\}|o[0-7]{1,3}|u\h{4}|u\{(?:\h_*){1,6}\})'
+  int_suffixes: '(?:UL|U|L|N)'
   dec_literal: '\d[\d_]*'
   hex_literal: '\h[\h_]*'
   float_exponent: '[eE][+-]?{{dec_literal}}'
@@ -39,9 +40,28 @@ contexts:
     - include: statements
 
   comments:
+    - include: block-comments
     - include: line-comments
 
+  block-comments:
+    - match: /\*
+      scope: punctuation.definition.comment.begin.moonbit
+      push: block-comment-body
+
+  block-comment-body:
+    - meta_include_prototype: false
+    - meta_scope: comment.block.moonbit
+    - match: /\*
+      scope: punctuation.definition.comment.begin.moonbit
+      push: block-comment-body
+    - match: \*/
+      scope: punctuation.definition.comment.end.moonbit
+      pop: true
+
   line-comments:
+    - match: ///\|
+      scope: punctuation.definition.comment.moonbit
+      push: doc-comment-body
     - match: ///\s*(@[_\.\w]+)?
       scope: punctuation.definition.comment.moonbit
       captures:
@@ -50,8 +70,6 @@ contexts:
     - match: //
       scope: punctuation.definition.comment.moonbit
       push: line-comment-body
-    - match: '#deprecated\b'
-      scope: punctuation.definition.comment.moonbit entity.other.attribute-name.documentation.moonbit
 
   # https://docs.moonbitlang.com/en/latest/language/docs.html
   doc-comment-body:
@@ -67,18 +85,57 @@ contexts:
       pop: true
 
   statements:
+    - include: attributes
     - include: type-declarations
     - include: function-definitions
     - include: expressions
 
+  attributes:
+    - match: '(#)({{ident_lower}}(?:\.{{ident_lower}})*)\s*(\()'
+      captures:
+        1: punctuation.definition.annotation.moonbit
+        2: variable.annotation.moonbit
+        3: punctuation.section.group.begin.moonbit
+      push: attribute-arguments
+    - match: '(#)({{ident_lower}}(?:\.{{ident_lower}})*)\b'
+      captures:
+        1: punctuation.definition.annotation.moonbit
+        2: variable.annotation.moonbit
+
+  attribute-arguments:
+    - match: '\)'
+      scope: punctuation.section.group.end.moonbit
+      pop: true
+    - match: '\('
+      scope: punctuation.section.group.begin.moonbit
+      push: attribute-arguments
+    - match: '\['
+      scope: punctuation.section.brackets.begin.moonbit
+      push: attribute-brackets
+    - include: strings
+    - include: variables
+    - include: keywords
+    - include: numbers
+    - include: operators
+
+  attribute-brackets:
+    - match: '\]'
+      scope: punctuation.section.brackets.end.moonbit
+      pop: true
+    - include: attribute-arguments
+
   type-declarations:
-    - match: \b(type!?)\s+({{ident_upper}})(\[)
+    - match: \b(type)\s+({{ident_upper}})\s*(\[)
       captures:
         1: keyword.declaration.type.moonbit
         2: entity.name.type.moonbit
         3: punctuation.definition.generic.begin.moonbit
       push: type-parameters
-    - match: \b(type!?)\s+({{ident_upper}})
+    - match: \b(type)\s+({{ident_upper}})
+      captures:
+        1: keyword.declaration.type.moonbit
+        2: entity.name.type.moonbit
+    - match: \b(suberror)\s+({{ident_upper}})
       captures:
         1: keyword.declaration.type.moonbit
         2: entity.name.type.moonbit
@@ -93,13 +150,13 @@ contexts:
       captures:
         1: keyword.declaration.trait.moonbit
         2: entity.name.trait.moonbit
-    - match: \b(enum)\s+({{ident_upper}})\s*(\[)
+    - match: \b(extenum|enum)\s+({{ident_upper}})\s*(\[)
       captures:
         1: keyword.declaration.enum.moonbit
         2: entity.name.enum.moonbit
         3: punctuation.definition.generic.begin.moonbit
       push: type-parameters
-    - match: \b(enum)\s+({{ident_upper}})
+    - match: \b(extenum|enum)\s+({{ident_upper}})
       captures:
         1: keyword.declaration.enum.moonbit
         2: entity.name.enum.moonbit
@@ -115,61 +172,41 @@ contexts:
         2: entity.name.struct.moonbit
 
   function-definitions:
-    - match: (\#)({{ident_lower}})\s*(\()
-      captures:
-        1: punctuation.definition.annotation.moonbit
-        2: variable.annotation.moonbit
-        3: punctuation.section.group.begin.moonbit
-      push: parameters
-    - match: (\#)({{ident_lower}})\s*
-      captures:
-        1: punctuation.definition.annotation.moonbit
-        2: variable.annotation.moonbit
-    - match: \b(fn)\s+(?:({{ident_upper}})(\:\:))*({{ident_lower}})(!?)\s*(\[)
+    - match: \b(fn)\s+(?:(&)?(?:(@)({{ident_path}})(\.))?({{ident_upper}})(\:\:))*({{ident_lower}})\s*(\()
       captures:
         1: keyword.declaration.function.moonbit
-        2: support.type.moonbit
-        3: punctuation.accessor.double-colon.moonbit
-        4: entity.name.function.moonbit
-        5: keyword.declaration.error.moonbit
-        6: punctuation.definition.generic.begin.moonbit
-      push: type-parameters
-    - match: \b(fn)\s+(?:({{ident_upper}})(\:\:))*({{ident_lower}})(!?)\s*(\()
-      captures:
-        1: keyword.declaration.function.moonbit
-        2: support.type.moonbit
-        3: punctuation.accessor.double-colon.moonbit
-        4: entity.name.function.moonbit
-        5: keyword.declaration.error.moonbit
-        6: punctuation.section.group.begin.moonbit
+        2: keyword.operator.moonbit
+        3: punctuation.definition.variable.moonbit
+        4: variable.other.constant.moonbit
+        5: punctuation.accessor.dot.moonbit
+        6: support.type.moonbit
+        7: punctuation.accessor.double-colon.moonbit
+        8: entity.name.function.moonbit
+        9: punctuation.section.group.begin.moonbit
       push: parameters
-    - match: \b(fn)\s+(main)\s*(\{)
+    - match: \b(fn)\s+(main|init)\s*(\{)
       captures:
         1: keyword.declaration.function.moonbit
         2: keyword.other.moonbit
         3: punctuation.section.block.begin.moonbit
-    - match: \b(fn)(!?)\s*(\[)
+    - match: \b(fn)\s*(\[)
       captures:
         1: keyword.declaration.function.moonbit
-        2: keyword.declaration.interface.moonbit
-        3: punctuation.definition.generic.begin.moonbit
+        2: punctuation.definition.generic.begin.moonbit
       push: type-parameters
-    - match: \b(with)\s+({{ident_lower}})\s*(\()
-      captures:
-        1: keyword.declaration.impl.moonbit
-        2: entity.name.function.moonbit
-        3: punctuation.section.group.begin.moonbit
-      push: parameters
 
   type-parameters:
-    - match: '(\])\s*(?:({{ident_upper}})(\:\:))*({{ident_lower}})(!?)\s*(\()'
+    - match: '(\])\s*(?:(&)?(?:(@)({{ident_path}})(\.))?({{ident_upper}})(\:\:))*({{ident_lower}})\s*(\()'
       captures:
         1: punctuation.definition.generic.end.moonbit
-        2: support.type.moonbit
-        3: punctuation.accessor.double-colon.moonbit
-        4: entity.name.function.moonbit
-        5: keyword.declaration.error.moonbit
-        6: punctuation.section.group.begin.moonbit
+        2: keyword.operator.moonbit
+        3: punctuation.definition.variable.moonbit
+        4: variable.other.constant.moonbit
+        5: punctuation.accessor.dot.moonbit
+        6: support.type.moonbit
+        7: punctuation.accessor.double-colon.moonbit
+        8: entity.name.function.moonbit
+        9: punctuation.section.group.begin.moonbit
       set: parameters
     - match: '(\])\s*(\()'
       captures:
@@ -202,10 +239,8 @@ contexts:
     - include: expressions
     - match: '\b{{ident_lower}}\b'
       scope: variable.parameter.moonbit
-    - match: '\b{{ident_upper}}\b(!?)'
+    - match: '\b{{ident_upper}}\b'
       scope: support.type.moonbit
-      captures:
-        1: keyword.declaration.error.moonbit
     - match: ':'
       scope: punctuation.separator.type.moonbit
     - match: \(
@@ -218,7 +253,7 @@ contexts:
   return-type:
     - match: $\n?
       pop: true
-    - match: \b(raise)\b
+    - match: \b(raise|noraise|nocancel)\b
       scope: keyword.control.moonbit
     - match: \{
       scope: punctuation.section.block.begin.moonbit
@@ -226,10 +261,8 @@ contexts:
     - match: '='
       scope: keyword.operator.assignment.moonbit
       pop: true
-    - match: \!\!
-      scope: keyword.declaration.async.moonbit
-    - match: \!
-      scope: keyword.declaration.error.moonbit
+    - match: '\+|&'
+      scope: keyword.operator.moonbit
     - match: \?
       scope: keyword.operator.none.moonbit
     - match: '(@)({{ident_path}})'
@@ -273,12 +306,7 @@ contexts:
       push: expressions
 
   function-calls:
-    - match: '\b(not)(\()'
-      captures:
-        1: keyword.operator.logical.moonbit
-        2: punctuation.section.group.begin.moonbit
-      push: function-arguments
-    - match: '\b({{ident_lower}}!{,2}\??)\s*(\()'
+    - match: '\b({{ident_lower}})\s*(\()'
       captures:
         1: variable.function.moonbit
         2: punctuation.section.group.begin.moonbit
@@ -303,39 +331,35 @@ contexts:
       captures:
         1: entity.name.label.moonbit variable.parameter.moonbit
         2: punctuation.definition.label.moonbit
-    - match: '({{ident_lower}})(=)'
+    - match: '({{ident_lower}})(=)(?!=|~)'
       captures:
         1: variable.parameter.moonbit
         2: keyword.operator.assignment.moonbit
 
   types:
-    - match: \b({{builtin_types}})(!?)\s*(\[)
+    - match: \b({{builtin_types}})\s*(\[)
       captures:
         1: support.type.builtin.moonbit
-        2: keyword.declaration.error.moonbit
-        3: punctuation.definition.generic.begin.moonbit
+        2: punctuation.definition.generic.begin.moonbit
       push: type-parameters
-    - match: \b({{builtin_types}})\b(!?)(\??)
+    - match: \b({{builtin_types}})\b(\??)
       scope: support.type.builtin.moonbit
       captures:
-        2: keyword.declaration.error.moonbit
-        3: keyword.declaration.optional.moonbit
-    - match: \b({{ident_upper}})(!?)\s*(\[)
+        2: keyword.declaration.optional.moonbit
+    - match: \b({{ident_upper}})\s*(\[)
       captures:
         1: storage.type.moonbit
-        2: keyword.declaration.error.moonbit
-        3: punctuation.definition.generic.begin.moonbit
+        2: punctuation.definition.generic.begin.moonbit
       push: type-parameters
-    - match: \b({{ident_upper}})\b(!?)(\??)
+    - match: \b({{ident_upper}})\b(\??)
       scope: storage.type.moonbit
       captures:
-        2: keyword.declaration.error.moonbit
-        3: keyword.declaration.optional.moonbit
+        2: keyword.declaration.optional.moonbit
 
   keywords:
     - match: \b(package)\b
       scope: keyword.declaration.moonbit
-    - match: \b(import)\b
+    - match: \b(import|using)\b
       scope: keyword.import.moonbit
     - include: bool
     - match: \b(pub)\((all|open|readonly)\)
@@ -344,7 +368,7 @@ contexts:
         2: keyword.other.moonbit
     - match: \b(pub|priv)\b
       scope: storage.modifier.moonbit
-    - match: \b(extern|test|init|async|as)\b
+    - match: \b(extern|declare|test|init|async|as|where)\b
       scope: keyword.other.moonbit
     - include: types
     - match: \b(self)\b
@@ -355,23 +379,19 @@ contexts:
       scope: keyword.declaration.variable.moonbit
     - match: \b(const|mut)\b
       scope: storage.modifier.moonbit
-    - match: \b(fnalias|fn)\b(!?)
+    - match: \b(fn)\b
       scope: keyword.declaration.function.moonbit
-      captures:
-        2: keyword.declaration.error.moonbit
-    - match: \b(impl|with|derive)\b
+    - match: \b(impl|with|extend)\b
       scope: keyword.declaration.impl.moonbit
-    - match: \b(type!?|enum|struct|traitalias|trait|typealias)\b
+    - match: \b(suberror|type|enum|extenum|struct|trait)\b
       scope: keyword.declaration.type.moonbit
-    - match: \b(guard|else|for|if|loop|match|while|in)\b
+    - match: \b(guard!|try!|try\?)
       scope: keyword.control.moonbit
-    - match: \b(catch!)
+    - match: \b(guard|else|for|if|match|while|in|nobreak|lexscan|defer|errdefer)\b
       scope: keyword.control.moonbit
-    - match: \b(try|catch|raise)\b
+    - match: \b(try|catch|raise|noraise|nocancel)\b
       scope: keyword.control.moonbit
-    - match: \b(break|continue)\b
-      scope: keyword.control.moonbit
-    - match: \b(return)\b
+    - match: \b(break|continue|return)\b
       scope: keyword.control.moonbit
     - match: \b(is)\b
       scope: keyword.other.moonbit
@@ -388,60 +408,67 @@ contexts:
   # https://docs.moonbitlang.com/en/latest/language/fundamentals.html#number
   numbers:
     - include: floats
-    - include: bigints
     - include: integers
 
   floats:
-    - match: '\b0x({{hex_literal}})\.(?:{{hex_literal}})?(?:{{float_exponent}})?({{float_power}})'
+    - match: '\b0[xX]({{hex_literal}})\.(?:{{hex_literal}})?(?:{{float_exponent}})?({{float_power}})(F)?\b'
       scope: constant.numeric.float.moonbit
-    - match: '\b0x({{hex_literal}})\.({{hex_literal}})(?:{{float_exponent}})?'
+      captures:
+        3: constant.numeric.suffix.moonbit
+    - match: '\b0[xX]({{hex_literal}})\.({{hex_literal}})(?:{{float_exponent}})?(F)?\b'
       scope: constant.numeric.float.moonbit
-    - match: '\b0x({{hex_literal}})({{float_exponent}})\b'
+      captures:
+        3: constant.numeric.suffix.moonbit
+    - match: '\b0[xX]({{hex_literal}})({{float_exponent}})(F)?\b'
       scope: constant.numeric.float.moonbit
-    - match: '\b0x({{hex_literal}})\.(?![A-Za-z._''])'
+      captures:
+        3: constant.numeric.suffix.moonbit
+    - match: '\b0[xX]({{hex_literal}})\.(?![A-Za-z._''])'
       scope: constant.numeric.float.moonbit
-    - match: '\b({{dec_literal}})\.(?:{{dec_literal}})?(?:{{float_exponent}})?({{float_power}})'
+    - match: '\b({{dec_literal}})\.(?:{{dec_literal}})?(?:{{float_exponent}})?({{float_power}})(F)?\b'
       scope: constant.numeric.float.moonbit
-    - match: '\b({{dec_literal}})\.({{dec_literal}})(?:{{float_exponent}})?'
+      captures:
+        3: constant.numeric.suffix.moonbit
+    - match: '\b({{dec_literal}})\.({{dec_literal}})(?:{{float_exponent}})?(F)?\b'
       scope: constant.numeric.float.moonbit
-    - match: '\b({{dec_literal}})({{float_exponent}})\b'
+      captures:
+        3: constant.numeric.suffix.moonbit
+    - match: '\b({{dec_literal}})({{float_exponent}})(F)?\b'
       scope: constant.numeric.float.moonbit
+      captures:
+        3: constant.numeric.suffix.moonbit
     - match: '\b({{dec_literal}})\.(?![A-Za-z._''])'
       scope: constant.numeric.float.moonbit
 
   integers:
-    - match: '\b({{dec_literal}})({{int_suffixes}})?\b'
-      captures:
-        1: constant.numeric.integer.decimal.moonbit
-        2: constant.numeric.suffix.moonbit
-    - match: '\b(0x{{hex_literal}})({{int_suffixes}})?\b'
+    - match: '\b(0[xX]{{hex_literal}})({{int_suffixes}})?\b'
       captures:
         1: constant.numeric.integer.hexadecimal.moonbit
         2: constant.numeric.suffix.moonbit
-    - match: '\b(0o[0-7][0-7_]*)({{int_suffixes}})?\b'
+    - match: '\b(0[oO][0-7][0-7_]*)({{int_suffixes}})?\b'
       captures:
         1: constant.numeric.integer.octal.moonbit
         2: constant.numeric.suffix.moonbit
-    - match: '\b(0b[0-1][0-1_]*)({{int_suffixes}})?\b'
+    - match: '\b(0[bB][0-1][0-1_]*)({{int_suffixes}})?\b'
       captures:
         1: constant.numeric.integer.binary.moonbit
         2: constant.numeric.suffix.moonbit
-
-  bigints:
-    - match: '\b({{dec_literal}})([nN])\b'
-      captures:
-        1: constant.numeric.integer.decimal.moonbit
-        2: constant.numeric.suffix.moonbit
-    - match: '\b(0x{{hex_literal}})([nN])\b'
+    - match: '\b({{dec_literal}})({{int_suffixes}})?\b'
       captures:
         1: constant.numeric.integer.decimal.moonbit
         2: constant.numeric.suffix.moonbit
 
   # https://docs.moonbitlang.com/en/latest/language/fundamentals.html#string
   strings:
+    - match: 'reb?"'
+      scope: punctuation.definition.string.begin.moonbit
+      push: regex-string-content
     - match: '(#\|)?b"'
       scope: punctuation.definition.string.begin.moonbit
       push: binary-string-content
+    - match: "b'"
+      scope: punctuation.definition.string.begin.moonbit
+      push: char-content
     - match: '"'
       scope: punctuation.definition.string.begin.moonbit
       push: string-content
@@ -479,6 +506,14 @@ contexts:
     - include: escaped-chars
     - include: internal-functions
 
+  regex-string-content:
+    - meta_include_prototype: false
+    - meta_scope: string.regexp.moonbit
+    - match: '"'
+      scope: punctuation.definition.string.end.moonbit
+      pop: true
+    - include: escaped-chars
+
   internal-functions:
     - match: '%[_\.\w]+'
       scope: keyword.other.moonbit
@@ -489,6 +524,7 @@ contexts:
     - match: '"'
       scope: punctuation.definition.string.end.moonbit
       pop: true
+    - include: string-interpolations
     - include: escaped-chars
 
   char-content:
@@ -526,10 +562,16 @@ contexts:
       scope: storage.type.function.arrow.moonbit
     - match: ':(?!:)'
       scope: punctuation.separator.moonbit
+    - match: '=~'
+      scope: keyword.operator.moonbit
+    - match: '[+\-*/%]='
+      scope: keyword.operator.assignment.moonbit
     - match: '=(?!=)'
       scope: keyword.operator.assignment.moonbit
-    - match: '\.\.<|\.\.=|\.\.(?!\.)'
+    - match: '\.\.<=|\.\.<|\.\.>=|\.\.>|>=?\.\.|\.\.(?!\.)'
       scope: keyword.operator.range.moonbit
+    - match: '\[\||\|\]'
+      scope: punctuation.section.brackets.moonbit
     - match: '~'
       scope: punctuation.definition.label.moonbit
     - match: ','
@@ -544,7 +586,5 @@ contexts:
       scope: punctuation.section.block.end.moonbit
     - match: '\?'
       scope: keyword.operator.none.moonbit
-    - match: '\+|-|\*|\/|%|\|>|>>|<<|&&|\|\||\&|\||<=?|>=?|==|!='
+    - match: '<[+|?]|<<|>>|\|>|&&|\|\||<=?|>=?|==|!=|!|\+|-|\*|\/|%|\&|\||\^'
       scope: keyword.operator.moonbit
-    - match: \b{{op_functions}}\b
-      scope: keyword.operator.word.moonbit

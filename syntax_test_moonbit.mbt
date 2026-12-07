@@ -3,21 +3,38 @@
 // foo
 // ^^^ comment.line.double-slash
 
+/* block /* nested */ comment */
+// <- comment.block punctuation.definition.comment.begin
+// ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comment.block
+
+///|
+//<- comment.block.documentation punctuation.definition.comment
 /// @alert deprecated "Use foo2 instead"
 /// ^^^^^^ comment.block.documentation entity.other.attribute-name.documentation
 
-   123; -0; 1777_000_000
+   123; -0; 1777_000_000; 42UL; 100N
 // ^^^ constant.numeric.integer.decimal
 //          ^^^^^^^^^^^^ constant.numeric.integer.decimal
+//                        ^^ constant.numeric.integer.decimal
+//                          ^^ constant.numeric.suffix
+//                              ^^^ constant.numeric.integer.decimal
+//                                 ^ constant.numeric.suffix
 
-   0o755
+   0o755; 0b1010; 0xFF
 // ^^^^^ constant.numeric.integer.octal
+//        ^^^^^^ constant.numeric.integer.binary
+//                ^^^^ constant.numeric.integer.hexadecimal
 
-   0x0_123.e4P-5
+   0x0_123.e4P-5; 0.5F
 // ^^^^^^^^^^^^^ constant.numeric.float
+//                ^^^^ constant.numeric.float
+//                   ^ constant.numeric.suffix
 
-   1..2
-//  ^^ keyword.operator.range
+   1..<=10; 0..<5; n>..0; m>=..0
+//  ^^^^ keyword.operator.range
+//           ^^^ keyword.operator.range
+//                  ^^^ keyword.operator.range
+//                         ^^^^ keyword.operator.range
 
   "Hello, \x00\" world"
 //^^^^^^^^^^^^^^^^^^^^^ string.quoted.double
@@ -29,6 +46,16 @@
 //         ^^ punctuation.section.interpolation.begin
 //             ^ keyword.operator
 //                ^ punctuation.section.interpolation.end
+
+  b'\x0b'; b"hi \{x}"; re"^abc\d+"; reb"foo"
+//^^^^^^^ string.quoted.single
+//  ^^^^ constant.character.escape
+//         ^^^^^ string.unquoted
+//              ^^ punctuation.section.interpolation.begin
+//                 ^ punctuation.section.interpolation.end
+//                  ^ string.unquoted
+//                     ^^^^^^^^^^^ string.regexp
+//                                  ^^^^^^^^ string.regexp
 
 let str =
   #| Hello
@@ -43,10 +70,10 @@ let str =
 //        ^ keyword.operator.assignment
 //          ^^^^ constant.language.boolean.true
 
-    let c = a && b, d = a || b, e = not(a)
+    let c = a && b, d = a || b, e = !a
 //            ^^ keyword.operator
 //                        ^^ keyword.operator
-//                                  ^^^ keyword.operator
+//                                  ^ keyword.operator
 
     let initial = if size < 1 { 1 } else { size }
 //  ^^^ keyword.declaration.variable
@@ -62,12 +89,20 @@ let str =
 //                                    ^^^^^^ variable.function
 //                                                    ^^^^ support.type.builtin
 
+    guard! !array.is_empty()
+//  ^^^^^^ keyword.control
+//         ^ keyword.operator
+
     let mut i = 5
 //      ^^^ storage.modifier
     while i > 0 {
 //  ^^^^^ keyword.control
-        i = i - 1
+        i -= 1
+//        ^^ keyword.operator.assignment
         println(i)
+    } nobreak {
+//    ^^^^^^^ keyword.control
+        0
     }
 
   let sum = for i = 1, acc = 0; i <= 6; i = i + 1 {
@@ -87,6 +122,7 @@ let str =
     pub fn hello() -> String {
 //  ^^^ storage.modifier
 //      ^^ keyword.declaration.function
+//         ^^^^^ entity.name.function
 //                 ^^ storage.type.function.arrow
 //                    ^^^^^^ support.type.builtin
       "Hello, world!"
@@ -95,24 +131,36 @@ let str =
 //                  ^ punctuation.definition.string.end
     }
 
-    pub fn ArrayView::contains[T : Eq](self : ArrayView[T], value : T) -> Bool
-//         ^^^^^^^^^ support.type
-//                  ^^ punctuation.accessor.double-colon
-//                             ^ variable.parameter.generic
+    pub fn[T : Eq] ArrayView::contains(self : ArrayView[T], value : T) -> Bool
+//  ^^^ storage.modifier
+//      ^^ keyword.declaration.function
+//        ^ punctuation.definition.generic.begin
+//         ^ variable.parameter.generic
+//               ^ punctuation.definition.generic.end
+//                 ^^^^^^^^^ support.type
+//                          ^^ punctuation.accessor.double-colon
+//                            ^^^^^^^^ entity.name.function
 //                                     ^^^^ keyword.other
 //                                          ^ punctuation.separator
 //                                            ^^^^^^^^^ support.type.builtin
 //                                                                     ^^ storage.type.function.arrow
 //                                                                        ^^^^ support.type.builtin
 
-    fn fact(n : Int) -> Int {
-      let start = 1
-      let range : Iter[Int] = start.until(n)
-      range.fold(Int::op_mul, init=start)
-//               ^^^ support.type
-//                  ^^ punctuation.accessor.double-colon
-//                    ^^^^^^ keyword.operator.word
-//                          ^ punctuation.separator
+    #derive(Eq, Hash, @debug.Debug)
+//  ^ punctuation.definition.annotation
+//   ^^^^^^ variable.annotation
+//          ^^ support.type.builtin
+//                    ^ punctuation.definition.variable
+//                     ^^^^^ variable.other.constant
+//                           ^^^^^ support.type.builtin
+    pub(all) struct Point {
+//  ^^^ storage.modifier
+//      ^^^ keyword.other
+//           ^^^^^^ keyword.declaration.struct
+//                  ^^^^^ entity.name.struct
+      x : Int32
+//        ^^^^^ support.type.builtin
+      y : Int32
     }
 
     enum Object {
@@ -124,22 +172,50 @@ let str =
       Circle(x~ : Double, y~ : Double, radius~ : Double)
     }
 
-    type! NotImplementedError  derive(Show, Default)
-//  ^^^^^ keyword.declaration.type
-//        ^^^^^^^^^^^^^^^^^^^ entity.name.type
-//                             ^^^^^^ keyword.declaration.impl
-//                                    ^^^^ support.type.builtin
+    pub extenum Event {
+//  ^^^ storage.modifier
+//      ^^^^^^^ keyword.declaration.enum
+//              ^^^^^ entity.name.enum
+      Click(Int32)
+    }
+
+    suberror NotImplementedError
+//  ^^^^^^^^ keyword.declaration.type
+//           ^^^^^^^^^^^^^^^^^^^ entity.name.type
+
+    pub using @buffer { type Buffer }
+//  ^^^ storage.modifier
+//      ^^^^^ keyword.import
+//            ^ punctuation.definition.variable
+//             ^^^^^^ variable.other.constant
+//                      ^^^^ keyword.declaration.type
+
+    pub extend Reverse with Compare::{compare}
+//  ^^^ storage.modifier
+//      ^^^^^^ keyword.declaration.impl
+//                     ^^^^ keyword.declaration.impl
+//                          ^^^^^^^ support.type
+//                                 ^^ punctuation.accessor.double-colon
 
 test {
-  // Warning (Alert deprecated): Use foo2 instead
-  foo()
-  // Warning (Alert unsafe): Div will cause an error when y is zero
   div(1, 2) |> ignore
 //          ^^ keyword.operator
+  foo <| bar
+//    ^^ keyword.operator
+  logger <+ "hello"
+//       ^^ keyword.operator
+  if input =~ re"^abc" {
+//         ^^ keyword.operator
+//            ^^^^^^^^ string.regexp
+    defer cleanup()
+//  ^^^^^ keyword.control
+    errdefer rollback()
+//  ^^^^^^^^ keyword.control
+  }
 }
 
-fn head_opt(list: @immut/list.T[Int]) -> Option[Int] {
-//                 ^^^^^^^^^^ variable.other.constant
+fn head_opt(list : @immut/list.T[Int32]) -> Option[Int32] {
+//                  ^^^^^^^^^^ variable.other.constant
   match list {
     Nil => None
 //  ^^^ storage.type
@@ -150,58 +226,76 @@ fn head_opt(list: @immut/list.T[Int]) -> Option[Int] {
   }
 }
 
-impl[X] Default for T[X] with default() { Nil }
+pub(open) trait Poly : Eq {
+//        ^^^^^ keyword.declaration.trait
+//              ^^^^ entity.name.trait
+//                   ^ punctuation.separator
+//                     ^^ support.type.builtin
+  fn[X] f(Self, X) -> Unit
+//^^ keyword.declaration.function
 //  ^ punctuation.definition.generic.begin
 //   ^ variable.parameter.generic
 //    ^ punctuation.definition.generic.end
-
-pub(open) trait Compare: Eq {
-//        ^^^^^ keyword.declaration.trait
-//              ^^^^^^^ entity.name.trait
-//                     ^ punctuation.separator
-//                       ^^ support.type.builtin
-  compare(Self, Self) -> Int
+//      ^ entity.name.function
 }
 
-fn f() -> Unit!
-//            ^ keyword.declaration.error
-
-fn g!() -> Unit
-//  ^ keyword.declaration.error
-
-fn h() -> Unit!Error
-//            ^ keyword.declaration.error
-
-fn h(f : (Int) -> Int!, x : Int) -> Unit
-//                   ^ keyword.declaration.error
-
-  let _ = h(fn! { x => raise IntError(x) }, 0)
-//            ^ keyword.declaration.error
-
-  let _ = h(fn!(x) { raise IntError(x) }, 0)
-//            ^ keyword.declaration.error
-
-try {
-  f1!()
-//  ^ variable.function
-  f2!()
-} catch! {
-  //   ^ keyword.control
-  E1(_) => ...
+impl[A] Poly for Array[A] with fn[X] f(self, x : X) -> Unit {
+//  ^ punctuation.definition.generic.begin
+//   ^ variable.parameter.generic
+//    ^ punctuation.definition.generic.end
+//                        ^^^^ keyword.declaration.impl
+//                             ^^ keyword.declaration.function
+//                               ^ punctuation.definition.generic.begin
+//                                ^ variable.parameter.generic
+//                                 ^ punctuation.definition.generic.end
+//                                   ^ entity.name.function
+  ignore(self)
+  ignore(x)
 }
 
-pub fn fail[T](msg : String, ~loc : SourceLoc = _) -> T!Failure {
-  //                         ^ punctuation.definition.label
+async fn suspend() -> Unit noraise + nocancel {
+//^^^ keyword.other
+//    ^^ keyword.declaration.function
+//       ^^^^^^^ entity.name.function
+//                         ^^^^^^^ keyword.control
+//                                 ^ keyword.operator
+//                                   ^^^^^^^^ keyword.control
+  ()
+}
+
+pub fn[T] fail_msg(msg : String, loc~ : @builtin.SourceLoc = _) -> T raise Failure {
+//                               ^^^ entity.name.label
+//                                  ^ punctuation.definition.label
+//                                                                   ^^^^^ keyword.control
+//                                                                         ^^^^^^^ support.type.builtin
   raise Failure("FAILED: \{loc} \{msg}")
+}
+
+fn try_forms() -> Unit {
+  let _ = try! f1()
+//        ^^^^ keyword.control
+  let _ = try? f2()
+//        ^^^^ keyword.control
+  try {
+    f3()
+  } catch {
+    _ => ...
+  }
 }
 
    package "moonbitlang/core/array"
 // ^^^^^^^ keyword.declaration
 
-   #deprecated
-// ^^^^^^^^^^^ punctuation.definition.comment entity.other.attribute-name.documentation
-   fn[T] dump(T, name? : String, loc~ : @builtin.SourceLoc = _) -> T
-//   ^ punctuation.definition.generic.begin
-//           ^ punctuation.section.group.begin
-//               ^^^^ variable.parameter
-//                                      ^ punctuation.definition.variable
+   #deprecated("Use new_fn instead")
+// ^ punctuation.definition.annotation
+//  ^^^^^^^^^^ variable.annotation
+   #coverage.skip
+// ^ punctuation.definition.annotation
+//  ^^^^^^^^^^^^^ variable.annotation
+   declare fn[T] dump(T, name? : String, loc~ : @builtin.SourceLoc = _) -> T
+// ^^^^^^^ keyword.other
+//         ^^ keyword.declaration.function
+//           ^ punctuation.definition.generic.begin
+//                   ^ punctuation.section.group.begin
+//                       ^^^^ variable.parameter
+//                                              ^ punctuation.definition.variable
